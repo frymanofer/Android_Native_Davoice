@@ -475,7 +475,9 @@ class CarAgentApp(private val context: Context, private val scope: CoroutineScop
             if (!current()) return
             // the model's bare "Done." is never a confirmation (the app says what it did) -> "didn't catch that"; a Basic language's
             // Portuguese sentence -> "say it again?" in the user's language
-            val sentence = if (composed) raw else if (isBareDone(raw)) didNotCatch(language) else BasicLanguage.replyFix(raw, language) ?: raw
+            val sentence = if (composed) raw else if (isBareDone(raw)) didNotCatch(language) else BasicLanguage.replyFix(raw, language)
+                // the model's "How many levels?" said as the real question (speech only; the history keeps the model's text)
+                ?: SpeechComposer.spokenModelQuestion(raw, CarTools.userText(), language) ?: raw
             spokenThisTurn += " $sentence"
             spoken = scope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) { speech.speak(normalizeTextForSpeech(sentence), 0, speakerSpeed) }
             shown = if (shown.isEmpty()) sentence else "$shown $sentence"
@@ -526,7 +528,7 @@ class CarAgentApp(private val context: Context, private val scope: CoroutineScop
             if (agentText != userText) Log.i(tag, "[CAR] \"$userText\" -> agent: \"$agentText\"")
             CarTools.noteUserText(agentText)
             SpeechComposer.beginCarTurn()
-            // a request that takes a moment gets a short "Got it." so the driver is not left in silence
+            // a request that takes a moment gets a short "Checking this, a moment please." so the driver is not left in silence
             val ack = scope.launch {
                 delay(CAR_ACK_AFTER_MS)
                 if (!current() || spoke || held.isNotBlank()) return@launch

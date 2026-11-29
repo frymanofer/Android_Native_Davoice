@@ -23,6 +23,8 @@ object CarTools {
     fun noteUserText(text: String) {
         lastUserText = text
     }
+    /** The text the agent was given this turn (the speech rewriter words the model's questions by it). */
+    fun userText(): String = lastUserText
 
     private class Outcome(val summary: String, val result: Obj, val say: String? = null)
 

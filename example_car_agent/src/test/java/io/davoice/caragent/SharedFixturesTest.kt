@@ -19,7 +19,7 @@ class SharedFixturesTest {
 
     @Test fun `the fixtures are the React Native app's`() {
         for (name in listOf("follow_up.json", "state_answers.json", "car_dialogs.json", "media_query.json", "spoken_say.json", "basic_hints.json",
-            "conversation_flow.json", "conversation_barge_in.json", "conversation_wake_phrase.json")) {
+            "conversation_flow.json", "conversation_barge_in.json", "conversation_wake_phrase.json", "model_questions.json")) {
             val rn = TestSupport.rnFixture(name) ?: continue
             assertEquals(name, rn, TestSupport.fixtureText(name))
         }
@@ -82,6 +82,14 @@ class SharedFixturesTest {
         val diffs = TestSupport.fixture("spoken_say.json").asList().map { it.asList() }.mapNotNull { c ->
             val got = SpeechComposer.spokenSay(CarTurnAction(str(c[1]), str(c[2]), true, c[3].asObj()), str(c[0]))
             if (got != c[4]) "${c[0]} ${c[2]} -> $got (want ${c[4]})" else null
+        }
+        assertEquals(emptyList<String>(), diffs)
+    }
+
+    @Test fun `the model's clarifying question as spoken (model_questions json)`() {
+        val diffs = TestSupport.fixture("model_questions.json").asList().map { it.asObj() }.mapNotNull { c ->
+            val got = SpeechComposer.spokenModelQuestion(str(c["sentence"]), str(c["user"]), str(c["language"]))
+            if (got != c["spoken"]) "${c["sentence"]} / ${c["user"]} -> $got (want ${c["spoken"]})" else null
         }
         assertEquals(emptyList<String>(), diffs)
     }

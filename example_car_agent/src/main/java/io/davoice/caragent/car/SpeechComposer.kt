@@ -69,7 +69,19 @@ object SpeechComposer {
     )
 
     /** What the car says while a request takes a moment. */
-    private val acks = mapOf("en" to listOf("Got it.", "On it.", "One moment."), "pt" to listOf("Entendido, só um instante, por favor.", "Só um instante, já vou fazer isso.", "Pode deixar, só um instante, por favor."))
+    private val acks = mapOf("en" to listOf("Checking this, a moment please.", "Let me check, one moment.", "One moment, please."), "pt" to listOf("Estou verificando, só um instante, por favor.", "Um momento, por favor, estou verificando.", "Estou conferindo, só um momento, por favor."))
+
+    /**
+     * The model's own clarifying question, said clearly (2026-11-28 tester, I159; same as the RN app's spokenModelQuestion): for "Set the
+     * fan speed" / "Change the volume" without a value the model asks "How many levels?". Speech only: the history keeps the model's text,
+     * so the answer ("Five", "Level 5", "Two levels up") is handled as before. Null: say it as it is.
+     */
+    fun spokenModelQuestion(sentence: String, userText: String, language: String): String? {
+        if (language != "en" || !Regex("""^\s*how\s+many\s+levels\s*\??\s*$""", RegexOption.IGNORE_CASE).containsMatchIn(sentence)) return null
+        if (Regex("""\b(fan|fans|blower|ventilation|air\s*flow|airflow|air)\b""", RegexOption.IGNORE_CASE).containsMatchIn(userText)) return "What fan level would you like, from 1 to 7?"
+        if (Regex("""\b(volume|sound|music|radio|audio|louder|quieter|loud|quiet)\b""", RegexOption.IGNORE_CASE).containsMatchIn(userText)) return "What volume would you like, from 0 to 30?"
+        return "What level would you like?"
+    }
 
     /** A short acknowledgement for a request that takes a moment, or null (Basic languages keep their own flow). */
     fun carAck(language: String): String? {
@@ -251,7 +263,7 @@ object SpeechComposer {
         return out
     }
 
-    /** One action that ran, said with a warm opener (none when the car already said "Got it.") and, every other time, its closing line. */
+    /** One action that ran, said with a warm opener (none when the car already said "Checking this, a moment please.") and, every other time, its closing line. */
     private fun friendlyOne(a: CarTurnAction, lang: String, acked: Boolean, driving: Boolean): String {
         // ONE friendly phrase (2026-11-25: opener + sentence + closing line made every reply long): every other time the closing
         // line when there is one, else a warm opener

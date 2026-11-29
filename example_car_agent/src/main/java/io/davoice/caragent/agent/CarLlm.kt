@@ -195,7 +195,9 @@ class CarLlm(private val context: Context, private val licenseKey: String) {
                 "safety" to mapOf(
                     "neverAct" to true,
                     "seatAsk" to true,
+                    "levelAsk" to true, // 2026-11-28 (I160): a level named but none said -> asks
                     "messages" to mapOf(
+                        "whichLevel" to (BasicLanguage.message(language, "whichLevel") ?: if (pt) "Em qual nível você quer: baixo, médio ou alto?" else "What level would you like: low, medium or high?"),
                         "whichSeat" to (BasicLanguage.message(language, "whichSeat") ?: if (pt) "Qual banco: o seu, o do carona ou os dois?" else "Which seat: yours, the passenger's, or both?"),
                         "unsupported" to (notInDemoTexts[language] ?: BasicLanguage.message(language, "notInDemo") ?: notInDemoTexts["en"]),
                     ),

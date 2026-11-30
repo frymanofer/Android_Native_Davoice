@@ -142,7 +142,7 @@ app/src/main/java/io/davoice/example/
 | You want | Copy | AARs |
 |---|---|---|
 | Wake word only | `WakewordController.kt`, a `.dm` wake-word model + `layer1.dm` | keyworddetection |
-| Wake word on audio your app already captures (no microphone access; 2 s one-shot or streaming with a voice-activity gate) | `WakewordController.kt` (`detectOnce`, `startKeywordDetectionExternal` + `pushAudio`; see [docs/api.md](docs/api.md#your-own-audio-no-microphone)), a `.dm` wake-word model + `layer1.dm` | keyworddetection |
+| Wake word on audio your app already captures (no microphone access; 2 s one-shot or streaming with a voice-activity gate) | `WakewordController.kt` (`detectOnce`, `startKeywordDetectionExternal` + `pushAudio`; see [docs/external_audio.md](docs/external_audio.md)), a `.dm` wake-word model + `layer1.dm` | keyworddetection |
 | Speaker verification | `SpeakerVerificationController.kt`, `AssetInstaller.kt`, `sv.dm` | keyworddetection |
 | STT and/or TTS | `SpeechController.kt`, `AssetInstaller.kt`, a voice model; `TranscriptMerger.kt` for continuous dictation | tts **+ keyworddetection** (it provides ONNX Runtime) |
 | Wake word → STT → TTS handoff | the above, plus the pause/resume sequence in `VoiceDemo.onWakeWord` / `enterMode` | keyworddetection, tts |

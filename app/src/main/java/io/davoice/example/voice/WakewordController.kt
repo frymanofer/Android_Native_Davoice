@@ -97,10 +97,9 @@ class WakewordController(context: Context) {
     /** React Native name for [setLicense]. */
     fun setKeywordDetectionLicense(licenseKey: String): Boolean = setLicense(licenseKey)
 
-    /** Stops listening and drops the detector; call [create] again to use it. */
+    /** Stops microphone and own-audio detection, releases the models; call [create] again to use it. */
     suspend fun destroyInstance() = withContext(Dispatchers.IO) {
-        runCatching { detector?.stopListening() }
-        runCatching { detector?.stopExternalStreaming() }
+        runCatching { detector?.close() }   // also stops listening and own-audio streaming
         detector = null
     }
 
@@ -257,6 +256,17 @@ class WakewordController(context: Context) {
 
     /** True while own-audio detection runs with a working VAD gate. */
     fun isExternalVadGateActive(): Boolean = detector?.isExternalVadGateActive == true
+
+    /** True between [startKeywordDetectionExternal] and [stopKeywordDetectionExternal]. */
+    fun isKeywordDetectionExternalRunning(): Boolean = detector?.isExternalStreaming == true
+
+    /**
+     * Silence appended after the clip in [detectOnce], so a wake word that ends right at the end
+     * of the clip still counts (0..3000 ms, default 1000).
+     */
+    fun setExternalOneShotTailPadMs(ms: Int) {
+        requireDetector().setExternalOneShotTailPadMs(ms)
+    }
 
     // ================================================================================
     // Detection audio

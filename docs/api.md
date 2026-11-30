@@ -141,7 +141,7 @@ wakeword.startKeywordDetection(0.999f)
 ### Your own audio (no microphone)
 
 For apps that already capture the microphone: pass the audio you have, and the wake word never opens the
-microphone.
+microphone. Full guide, with setup and all calls: [external_audio.md](external_audio.md).
 
 - **Audio format:** 16 kHz, mono, 16-bit PCM (`ShortArray`), in chunks of any size.
 - **Native only:** React Native has no equivalent.
@@ -169,6 +169,8 @@ wakeword.stopKeywordDetectionExternal()
 | — | `startKeywordDetectionExternal(useVadGate = true)` / `stopKeywordDetectionExternal()` | Detections arrive on `onDetection`, on the thread that calls `pushAudio`. Can't run while microphone detection runs |
 | — | `pushAudio(pcm, length)` | Blocking: it runs the models on the calling thread, so call it from your audio worker thread |
 | — | `setExternalVadGate(speechThreshold, hangoverMs, preRollMs)` / `isExternalVadGateActive()` | Defaults 0.4 / 2500 / 1000, as the microphone mode. With the gate on, the models run only during speech, and the second before the speech onset is processed first |
+| — | `isKeywordDetectionExternalRunning()` | `true` while streaming |
+| — | `setExternalOneShotTailPadMs(ms)` | Silence appended after a one-shot clip (default 1000 ms) |
 
 ## Speaker verification: `SpeakerVerificationController`
 
@@ -202,7 +204,6 @@ These have no React Native equivalent yet and can be called on the library objec
 - `STT`: `setEndOfUtteranceSilenceMs(complete, possiblyComplete)`, `preferOffline`, `segmentResultsEnabled`.
 - `KeyWordsDetection`, wake word on your own audio:
   - `detectOnce`, `startExternalStreaming` / `pushAudio` / `stopExternalStreaming`, `warmUpExternalAudio`,
-    `setExternalVadGate`, `isExternalVadGateActive`. `WakewordController` wraps these (see above).
-  - `setExternalOneShotTailPadMs(ms)` (silence appended after a one-shot clip, default 1000 ms), which is
-    called on the library object directly.
+    `setExternalVadGate`, `isExternalVadGateActive`, `isExternalStreaming`, `setExternalOneShotTailPadMs`.
+    `WakewordController` wraps all of these (see above).
 - `DaVoiceTTSInterface`: `setNumberFormatStyle(…)`, `setUseEuropeanNumberFormat(…)`.

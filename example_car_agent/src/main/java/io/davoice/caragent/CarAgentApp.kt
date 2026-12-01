@@ -28,6 +28,7 @@ import io.davoice.caragent.conversation.routingConfigForConversation
 import io.davoice.caragent.flow.AppLanguage
 import io.davoice.caragent.flow.appLanguageInfo
 import io.davoice.caragent.flow.didNotCatchTexts
+import io.davoice.caragent.flow.fixMisheardCommand
 import io.davoice.caragent.flow.isBareDone
 import io.davoice.caragent.flow.isNoiseFragment
 import io.davoice.caragent.flow.mergeTranscript
@@ -310,6 +311,12 @@ class CarAgentApp(private val context: Context, private val scope: CoroutineScop
         }
     }
 
+    /** The wake word screen is listening for the wake word (its "Start without the wake word" button shows only then). */
+    val listeningForWakeWord: Boolean get() = stage == Stage.WAKE && message.startsWith("Say “")
+
+    /** The wake word screen's "Start without the wake word": the same path as a heard wake word, for whoever can't say it. */
+    fun startWithoutWakeWord() = scope.launch(Dispatchers.Main) { onWakeWord() }
+
     /** The first wake word (or the screen's button): the car screen, listening. */
     fun enterCar() = scope.launch {
         if (stage == Stage.CAR) return@launch
@@ -452,7 +459,9 @@ class CarAgentApp(private val context: Context, private val scope: CoroutineScop
 
     private suspend fun answer(rawText: String) {
         val language = AppLanguage.current
-        val userText = if (wakePrefixPending && conversationSettings.wakeWord) dropWakePhrase(rawText, VoiceConfig.WAKE_PHRASE).also { if (it.isNotEmpty()) wakePrefixPending = false } else rawText.trim()
+        val heardText = if (wakePrefixPending && conversationSettings.wakeWord) dropWakePhrase(rawText, VoiceConfig.WAKE_PHRASE).also { if (it.isNotEmpty()) wakePrefixPending = false } else rawText.trim()
+        // "Said the temperature to 23" (speech recognition's "Set"): read as the command it is, shown and sent the same way
+        val userText = fixMisheardCommand(heardText.trim(), language)
         if (userText.isEmpty() || inFlight) return // only the wake phrase so far: the next words complete the request
         wakePrefixPending = false
         inFlight = true

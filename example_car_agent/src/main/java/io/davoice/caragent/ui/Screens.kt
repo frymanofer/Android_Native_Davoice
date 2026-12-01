@@ -121,7 +121,7 @@ private fun WakeWordScreen(app: CarAgentApp) {
             style = inter(13, FontWeight.Medium, C.tag))
         ModelStatus(app)
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth()) { SecondaryButton("Start without the wake word") { app.enterCar() } }
+        if (app.listeningForWakeWord) Row(Modifier.fillMaxWidth()) { SecondaryButton("Start without the wake word") { app.startWithoutWakeWord() } }
     }
 }
 

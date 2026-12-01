@@ -23,6 +23,17 @@ fun isNoiseFragment(text: String): Boolean {
     return words.size == 2 && words[0] == words[1]
 }
 
+private val misheardSet = re(
+    "(^|[.!?]\\s+)said(?=\\s+(the|my|it|its|both|all|a|an|fan|temperature|volume|heat|heater|seat|seats|ac|air)\\b)", ignoreCase = true)
+
+/** Speech recognition hears "Set the temperature to 23 degrees" as "Said the temperature to 23 degrees", and "said" marks reported
+ * speech, so the agent ignored it as background talk. A sentence that STARTS with "said" has no speaker ("he said the..." does) and is
+ * not reported speech: it is read as "Set". English only; a "said" after a subject is left alone (the React Native app's fragments.ts). */
+fun fixMisheardCommand(text: String, language: String): String {
+    if (!language.lowercase().startsWith("en")) return text
+    return misheardSet.replace(text) { m -> "${m.groupValues[1]}Set" }
+}
+
 /** A very short request (two words or fewer, no number): too little to be a real "can't do that". */
 fun isTooShortForDecline(text: String): Boolean {
     val words = fragmentWords(text)

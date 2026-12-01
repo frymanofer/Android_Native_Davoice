@@ -1,5 +1,6 @@
 package io.davoice.caragent
 
+import io.davoice.caragent.agent.CarModels
 import io.davoice.caragent.agent.ToolReply
 import io.davoice.caragent.car.BasicLanguage
 import io.davoice.caragent.car.Car
@@ -33,6 +34,34 @@ class CarToolsTest {
         assertTrue(CarTools.tools(wording = "h3d").any { it.name == "set_dual_zone_temperature" })
         assertFalse(CarTools.tools(wording = "v1").any { it.name == "set_dual_zone_temperature" })
         assertTrue(CarTools.tools(wording = "h3d").first { it.name == "unlock_car" }.execution != null)
+    }
+
+    // as the other apps' car tool tests (2026-11-30): g12w's 24-tool list = vw_demo + set_trunk + set_steering_wheel_heater in the
+    // catalog's order (the order it was trained and evaluated with); g3c keeps its 22.
+    private val g12w = listOf("navigate_to", "find_along_route", "get_trip_eta", "set_route_avoid", "set_temperature", "set_dual_zone_temperature",
+        "comfort_feeling", "set_fan_speed", "set_airflow", "set_defrost", "set_window", "open_door", "close_doors", "lock_car", "unlock_car",
+        "set_sunroof", "set_trunk", "set_seat_climate", "set_steering_wheel_heater", "play_media", "tune_radio", "set_audio_source", "set_volume",
+        "get_vehicle_status")
+
+    @Test fun `g12w - 24 tools in the trained order, the default list is unchanged (22, no trunk or wheel heater)`() {
+        assertEquals(g12w, CarTools.tools(wording = "h3d", extra = listOf("set_trunk", "set_steering_wheel_heater")).map { it.name })
+        assertEquals(g12w.filter { it != "set_trunk" && it != "set_steering_wheel_heater" }, CarTools.tools(wording = "h3d").map { it.name })
+        // the models' own lists
+        assertEquals(g12w, CarTools.tools(wording = CarModels.g12w.toolWording, extra = CarModels.g12w.carToolsExtra).map { it.name })
+        assertEquals(22, CarTools.tools(wording = CarModels.g3c.toolWording, extra = CarModels.g3c.carToolsExtra).size)
+    }
+
+    @Test fun `trunk and steering wheel heater say what they did (en, pt-BR)`() {
+        assertEquals("I opened the trunk.", say("set_trunk", mapOf("which" to "trunk", "action" to "open")))
+        assertEquals("open", Car.state.trunk)
+        assertEquals("I closed the front trunk.", say("set_trunk", mapOf("which" to "frunk", "action" to "close")))
+        assertEquals("I turned on the steering wheel heater.", say("set_steering_wheel_heater", mapOf("on" to true)))
+        assertTrue(Car.state.wheelHeater)
+        AppLanguage.set("pt-BR")
+        assertEquals("Fechei o porta-malas do carro para você.", say("set_trunk", mapOf("which" to "trunk", "action" to "close")))
+        assertEquals("Deixei o porta-malas dianteiro aberto para você.", say("set_trunk", mapOf("which" to "frunk", "action" to "open")))
+        assertEquals("Desliguei o aquecimento do volante para você.", say("set_steering_wheel_heater", mapOf("on" to false)))
+        assertFalse(Car.state.wheelHeater)
     }
 
     @Test fun `windows by place, en`() {

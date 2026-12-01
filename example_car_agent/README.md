@@ -47,7 +47,7 @@ From the repository root (see the main [README](../README.md) for Git LFS and th
 ```
 
 - **Device.** An arm64-v8a phone with Android 10 or newer.
-- **Storage.** About 1.2 GB free: one voice (170 MB), the model (382 MB) and its pre-warmed start-up state (430 MB).
+- **Storage.** About 1.2 GB free: one voice (170 MB), the model (382 MB) and its pre-warmed start-up state (460 MB).
 - **APK size.** About 60 MB; no voice or model is bundled.
 - **Debug builds** show a text box and suggestion chips, so you can try the agent without speaking.
 

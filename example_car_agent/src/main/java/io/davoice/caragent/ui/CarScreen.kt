@@ -60,7 +60,7 @@ import io.davoice.caragent.BuildConfig
 import io.davoice.caragent.CarAgentApp
 import io.davoice.caragent.R
 import io.davoice.caragent.VoiceConfig
-import io.davoice.caragent.agent.CarModel
+import io.davoice.caragent.agent.CarModels
 import io.davoice.caragent.car.Car
 import io.davoice.caragent.car.CarState
 import io.davoice.caragent.conversation.ConversationPhase
@@ -235,7 +235,7 @@ private fun SettingsSheet(app: CarAgentApp, close: () -> Unit) {
                 ConversationSettingsPanel(conversation, VoiceConfig.WAKE_PHRASE) { conversation = it }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(C.titanium))
                 Text("MODEL", style = inter(11, FontWeight.Bold, C.mint, letterSpacing = 2.sp))
-                SettingRow("Model", "${CarModel.DISPLAY_NAME}${if (app.modelStatus.isNotEmpty() && app.modelStatus != "Ready") " · ${app.modelStatus}" else ""}")
+                SettingRow("Model", "${CarModels.default.displayName}${if (app.modelStatus.isNotEmpty() && app.modelStatus != "Ready") " · ${app.modelStatus}" else ""}")
                 ConfidenceControls(confidence, disabled = app.working) { confidence = it }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(C.titanium))
                 Text("ABOUT", style = inter(11, FontWeight.Bold, C.mint, letterSpacing = 2.sp))

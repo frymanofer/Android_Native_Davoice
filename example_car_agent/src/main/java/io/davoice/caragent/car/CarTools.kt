@@ -382,7 +382,12 @@ object CarTools {
             val action = str(a["action"])
             if (which == "frunk") s.frunk = action else s.trunk = action
             Car.changed()
-            done(l("$which ${if (action == "close") "closed" else "open"}", "${if (which == "frunk") "porta-malas dianteiro" else "porta-malas"} ${if (action == "close") "fechado" else "aberto"}"))
+            // spoken sentences (as the other apps: the trunk is in g12w's tool list); in pt-BR six words or more
+            val front = which == "frunk"
+            val closing = action == "close"
+            done(l("$which ${if (closing) "closed" else "open"}", "${if (front) "porta-malas dianteiro" else "porta-malas"} ${if (closing) "fechado" else "aberto"}"), emptyMap(),
+                l("I ${if (closing) "closed" else "opened"} the ${if (front) "front trunk" else "trunk"}.",
+                    if (front && !closing) "Deixei o porta-malas dianteiro aberto para você." else "${if (closing) "Fechei" else "Abri"} o porta-malas ${if (front) "dianteiro" else "do carro"} para você."))
         },
         "set_charge_port" to { a ->
             s.chargePort = str(a["action"])
@@ -426,7 +431,8 @@ object CarTools {
         "set_steering_wheel_heater" to { a ->
             s.wheelHeater = a["on"] != false
             Car.changed()
-            done(l("steering wheel heater ${if (a["on"] == false) "off" else "on"}", "volante aquecido ${if (a["on"] == false) "desligado" else "ligado"}"))
+            done(l("steering wheel heater ${if (a["on"] == false) "off" else "on"}", "volante aquecido ${if (a["on"] == false) "desligado" else "ligado"}"), emptyMap(),
+                l("I turned ${if (a["on"] == false) "off" else "on"} the steering wheel heater.", "${if (a["on"] == false) "Desliguei" else "Liguei"} o aquecimento do volante para você."))
         },
         "set_cabin_lights" to { a ->
             val on = a["on"] != false
@@ -705,10 +711,11 @@ object CarTools {
         BasicLanguage.load(read("car/basic_languages.json"))
     }
 
-    /** The car tools for the agent: the demo's profile (each wording's own) or the whole catalog. */
-    fun tools(profile: String = "vw_demo", wording: String = "v1"): List<ToolDefinition> {
+    /** The car tools for the agent: the demo's profile (each wording's own) or the whole catalog. [extra] = the model's carToolsExtra,
+     *  kept in the catalog's order (the order the model was trained with: g12w's 24 = vw_demo + set_trunk + set_steering_wheel_heater). */
+    fun tools(profile: String = "vw_demo", wording: String = "v1", extra: List<String> = emptyList()): List<ToolDefinition> {
         val file = loaded[wording] ?: loaded["v1"]!!
-        val keep = if (profile == "all") null else file["profiles"].asObj()["vw_demo"].asList().map { str(it) }.toSet()
+        val keep = if (profile == "all") null else file["profiles"].asObj()["vw_demo"].asList().map { str(it) }.toSet() + extra
         return file["tools"].asList().map { it.asObj() }.filter { keep == null || str(it["name"]) in keep }.map { t ->
             val name = str(t["name"])
             ToolDefinition(

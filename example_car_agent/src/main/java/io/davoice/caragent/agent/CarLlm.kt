@@ -43,7 +43,9 @@ fun currentDateText(now: Date = Date()): String = SimpleDateFormat("EEEE, MMMM d
 class CarLlm(private val context: Context, private val licenseKey: String) {
     private val engine = LocalLLMEngine()
     private val layer2 = LocalLLMEngine()
-    val store = ModelStore(context.filesDir)
+    /** The car demo's model (CarModels.default). */
+    val model = CarModels.default
+    val store = ModelStore(context.filesDir, model)
     private val agentLock = Mutex()
     private var agent: AgentClient? = null
     private var agentLanguage: String? = null
@@ -80,7 +82,8 @@ class CarLlm(private val context: Context, private val licenseKey: String) {
                 onRequest = { request -> answerRequest(request) },
             )
         }
-        created.setTools(CarTools.tools(wording = CarModel.TOOL_WORDING)) { it.name !in CarTools.names }
+        // the tools the model was trained with: the wording, and the demo's profile plus the model's extra tools (in the catalog's order)
+        created.setTools(CarTools.tools(wording = model.toolWording, extra = model.carToolsExtra)) { it.name !in CarTools.names }
         agent = created
         agentLanguage = lang
         configuredFor = null
@@ -143,7 +146,7 @@ class CarLlm(private val context: Context, private val licenseKey: String) {
     private fun callGuards(mode: String, basic: Boolean = false): Obj {
         val m = linkedMapOf<String, Any?>(
             "polarity" to mode, "direction" to mode, "absRel" to mode, "zone" to mode, "capability" to mode, "numberGround" to mode,
-            "opposite" to (if (mode == "correct") "enforce" else mode), "followUp" to (if (CarModel.HISTORY_AS_RUN) mode else "off"),
+            "opposite" to (if (mode == "correct") "enforce" else mode), "followUp" to (if (model.historyAsRun) mode else "off"),
             "dualZone" to mode, "enumWords" to mode,
         )
         if (basic) {
@@ -161,29 +164,33 @@ class CarLlm(private val context: Context, private val licenseKey: String) {
             confidenceKey = null
             steeringSent = null
             a.configure(mapOf(
-                "chatTemplate" to CarModel.chatTemplate,
+                "chatTemplate" to model.chatTemplate,
                 // the remote assistant: the "no remote model" message (answerRequest)
                 "remote" to mapOf("enabled" to true, "timeoutMs" to 15000),
                 // false: the model decides every turn with every tool (no router, no skill rules)
                 "intentRouter" to false,
                 "webSearchTool" to true,
                 "timeTool" to true,
+                // describe_features (core round 23) only for a model trained with it; sent every time (shared agent)
+                "featuresTool" to model.featuresTool,
                 "memory" to mapOf("profile" to "small", "relevantMax" to 0),
                 "sampling" to mapOf("temperature" to 0),
-                "guards" to callGuards(CarModel.CALL_GUARDS),
-                "historyAsRun" to CarModel.HISTORY_AS_RUN,
-                "guidedToolCalls" to CarModel.GUIDED_TOOL_CALLS,
-                "promptOrder" to CarModel.PROMPT_ORDER,
-                "guardRetry" to CarModel.GUARD_RETRY,
-                "maxOperations" to CarModel.MAX_OPERATIONS,
-                "historyTurns" to CarModel.HISTORY_TURNS,
-                "compactToolResults" to CarModel.COMPACT_TOOL_RESULTS,
-                "scope" to CarModel.scope,
-                "undo" to CarModel.UNDO,
+                "guards" to callGuards(model.callGuards),
+                "historyAsRun" to model.historyAsRun,
+                "guidedToolCalls" to model.guidedToolCalls,
+                "promptOrder" to model.promptOrder,
+                "guardRetry" to model.guardRetry,
+                "maxOperations" to model.maxOperations,
+                "historyTurns" to model.historyTurns,
+                "compactToolResults" to model.compactToolResults,
+                // Reply reserve (core r23c): sent every time (shared agent), the core's default 1536 unless the model sets its own
+                "replyReserve" to (model.replyReserve ?: 1536),
+                "scope" to model.scope,
+                "undo" to model.undo,
             ))
         }
         // the car's results carry their undo only when the agent uses it
-        CarTools.undoResults = CarModel.UNDO
+        CarTools.undoResults = model.undo
         val language = AppLanguage.current
         val key = "${Json.stringify(confidence.toJson())}|$language"
         if (confidenceKey != key) {
@@ -204,8 +211,8 @@ class CarLlm(private val context: Context, private val licenseKey: String) {
                 ),
                 // Basic language: the command scope and the checks that look for English / Portuguese words would drop or block nearly
                 // every request, so they are off; every car action is asked first and runs only after a yes instead.
-                "scope" to if (basic) mapOf("enabled" to false) else CarModel.scope,
-                "guards" to callGuards(CarModel.CALL_GUARDS, basic),
+                "scope" to if (basic) mapOf("enabled" to false) else model.scope,
+                "guards" to callGuards(model.callGuards, basic),
             ))
         }
         // The car's steering-wheel side: "o banco da direita" is the passenger in a left-hand-drive car.
@@ -221,8 +228,8 @@ class CarLlm(private val context: Context, private val licenseKey: String) {
      *  Call when the conversation opens and after a language change, never mid-turn. */
     suspend fun warmUp(history: List<Obj>, onDownloadProgress: (Double) -> Unit, onWarming: () -> Unit) = coroutineScope {
         val language = AppLanguage.current
-        val prebuilt = CarModel.prebuiltStates[language]
-        val modelBytes = CarModel.SIZE_BYTES.toDouble()
+        val prebuilt = model.prebuiltStates[language]
+        val modelBytes = model.sizeBytes.toDouble()
         val stateBytes = (prebuilt?.sizeBytes ?: 0L).toDouble()
         var modelPart = 0.0
         var statePart = 0.0
@@ -239,7 +246,7 @@ class CarLlm(private val context: Context, private val licenseKey: String) {
             val stateExists = File(statePath).exists()
             val restorePath = if (stateExists) statePath else prebuiltPath
             var restoredPrebuilt = false
-            val load = "${CarModel.ID}#$nativeLoads"
+            val load = "${model.id}#$nativeLoads"
             if (stateRestoredFor != load && restorePath != null) {
                 val t0 = System.currentTimeMillis()
                 try {
@@ -283,8 +290,8 @@ class CarLlm(private val context: Context, private val licenseKey: String) {
         if (loaded) return@withLock
         if (!store.isDownloaded()) store.download(onDownloadProgress)
         withContext(Dispatchers.IO) {
-            check(engine.setLicense(licenseKey)) { "The license was rejected for ${CarModel.DISPLAY_NAME}" }
-            engine.loadModel(store.modelFile.path, LocalLLMLoadOptions(CarModel.CONTEXT_SIZE))
+            check(engine.setLicense(licenseKey)) { "The license was rejected for ${model.displayName}" }
+            engine.loadModel(store.modelFile.path, LocalLLMLoadOptions(model.contextSize))
         }
         nativeLoads++
         loaded = true

@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.davoice.caragent.agent.AgentPack
 import io.davoice.caragent.agent.CarLlm
-import io.davoice.caragent.agent.CarModel
 import io.davoice.caragent.agent.ConfidenceSettings
 import io.davoice.caragent.agent.TurnInfo
 import io.davoice.caragent.car.BasicLanguage
@@ -511,10 +510,10 @@ class CarAgentApp(private val context: Context, private val scope: CoroutineScop
             if (!llm.isModelReady) {
                 val st = modelStatus
                 sayWhole(when {
-                    st.startsWith("Failed") -> { startWarmUp(); "The on-device model, ${CarModel.DISPLAY_NAME}, failed to load, so I am trying again. Please ask me again in a moment." }
-                    st.startsWith("Downloading") -> "The on-device model, ${CarModel.DISPLAY_NAME}, is still downloading. It is ${(modelProgress * 100).toInt()} percent done. Please ask me again when it is ready."
+                    st.startsWith("Failed") -> { startWarmUp(); "The on-device model, ${llm.model.displayName}, failed to load, so I am trying again. Please ask me again in a moment." }
+                    st.startsWith("Downloading") -> "The on-device model, ${llm.model.displayName}, is still downloading. It is ${(modelProgress * 100).toInt()} percent done. Please ask me again when it is ready."
                     // no warm-up running (e.g. it was cancelled): start it again (startWarmUp does nothing while one runs)
-                    else -> { startWarmUp(); "The on-device model, ${CarModel.DISPLAY_NAME}, is still loading. Please ask me again in a moment." }
+                    else -> { startWarmUp(); "The on-device model, ${llm.model.displayName}, is still loading. Please ask me again in a moment." }
                 })
                 return
             }

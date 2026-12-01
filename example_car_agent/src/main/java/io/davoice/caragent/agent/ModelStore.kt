@@ -10,26 +10,52 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-// The one model of the car agent (as the React Native and Flutter example_car_agent): DaVoice Automotive Agent 0.6B (g3c_it3639,
-// Qwen3-0.6B fine-tuned for the car, q4_0, 382 MB), downloaded on first use, sha256-checked; and its pre-warmed KV states (the
-// system prompt already processed, per language), so the first start does not spend ~40 s processing the prompt on the phone.
+// The car agent's models (as the React Native and Flutter example_car_agent): DaVoice Automotive Agent 0.6B (Qwen3-0.6B fine-tuned for the
+// car, q4_0, 382 MB), downloaded on first use, sha256-checked; and its pre-warmed KV states (the system prompt already processed, per
+// language), so the first start does not spend ~40 s processing the prompt on the phone. The app uses one of them: [CarModels.default].
 
 data class PrebuiltState(val url: String, val sha256: String, val sizeBytes: Long)
 
-object CarModel {
-    const val ID = "davoice-automotive-agent-0.6b-g3c-it3639"
-    const val DISPLAY_NAME = "DaVoice Automotive Agent 0.6B"
-    const val FILENAME = "davoice-automotive-qwen3-0.6b-g3c-it3639-q4_0.gguf"
-    private const val R2 = "https://pub-27f94b1602c647ab95a601086cf52820.r2.dev/agent-llm"
-    const val URL = "$R2/auto16_g3c_it3639-q4_0.gguf"
-    const val SIZE_BYTES = 381565920L
-    const val SHA256 = "c39fbd65b259573d67dfb7da1935f1d0087156d7eefd97e131536a436c4d0ba8"
-
+/** One model and its agent settings (the same as the other apps' model registry entry). */
+class CarModelConfig(
+    val id: String,
+    val displayName: String,
+    val filename: String,
+    val url: String,
+    val sizeBytes: Long,
+    val sha256: String,
     /** Same decisions as 8192 on the phone, 0.23 GB less. */
-    const val CONTEXT_SIZE = 6144
+    val contextSize: Int = 6144,
+    val chatTemplate: Obj,
+    /** The car tools' descriptions the model was trained with (CarTools wording). */
+    val toolWording: String = "h3d",
+    /** Car tools on top of the vw_demo profile, in the catalog's order (g12w was trained with the 24-tool list = vw_demo + set_trunk +
+     *  set_steering_wheel_heater). Empty = the profile only (g3c's 22). */
+    val carToolsExtra: List<String> = emptyList(),
+    /** Agent configure "featuresTool" (core round 23): describe_features, the model answers "what can you do?" itself. Only for a model
+     *  trained with it (g12w); it changes the prompt. */
+    val featuresTool: Boolean = false,
+    val callGuards: String = "correct",
+    val historyAsRun: Boolean = true,
+    val guidedToolCalls: Boolean = true,
+    val promptOrder: String = "cache",
+    val guardRetry: Boolean = true,
+    val maxOperations: Int = 2,
+    val historyTurns: Int = 6,
+    val compactToolResults: Boolean = true,
+    /** Agent configure "replyReserve" (core r23c): tokens kept free for the reply when the history is fitted into the context. null = the
+     *  core's 1536. */
+    val replyReserve: Int? = null,
+    val scope: Obj,
+    val undo: Boolean = true,
+    val prebuiltStates: Map<String, PrebuiltState> = emptyMap(),
+)
+
+object CarModels {
+    private const val R2 = "https://pub-27f94b1602c647ab95a601086cf52820.r2.dev/agent-llm"
 
     /** Qwen3's chat format, thinking off. */
-    val chatTemplate: Obj = mapOf(
+    val qwen3Template: Obj = mapOf(
         "systemPrefix" to "<|im_start|>system\n",
         "userPrefix" to "<|im_start|>user\n",
         "assistantPrefix" to "<|im_start|>assistant\n",
@@ -40,33 +66,68 @@ object CarModel {
         "spacedToolJson" to true,
     )
 
-    // The model's agent settings (the same as the other apps' model registry entry).
-    const val TOOL_WORDING = "h3d"
-    const val CALL_GUARDS = "correct"
-    const val HISTORY_AS_RUN = true
-    const val GUIDED_TOOL_CALLS = true
-    const val PROMPT_ORDER = "cache"
-    const val GUARD_RETRY = true
-    const val MAX_OPERATIONS = 2
-    const val HISTORY_TURNS = 6
-    const val COMPACT_TOOL_RESULTS = true
-    val scope: Obj = mapOf("enabled" to true, "localMaxWords" to 10, "strictMaxWords" to 15, "hardMaxWords" to 22)
-    const val UNDO = true
-
-    val prebuiltStates = mapOf(
-        "en" to PrebuiltState("$R2/prewarm/g3c_it3639_prewarm_en.kvstate", "75a35e15c774b9b63223b4b71e3283f6abffbf3b52e6343f16b04d9f26cd325f", 426699589),
-        "pt-BR" to PrebuiltState("$R2/prewarm/g3c_it3639_prewarm_pt-BR.kvstate", "f794a202844afdcb754678ce092da729dbdc66377c5e39c78d81300c683f11a0", 429681893),
+    /** The command scope's extra car words for the trunk and the steering wheel heater (the same as the other apps'; core std::regex,
+     *  ECMAScript + icase). Raw strings: the text reaching the core is exactly the regex. */
+    val carTrunkDomainWords = listOf(
+        """\b(porta[ -]?malas?|portamalas?|bagageiro|frunk|trunk|tailgate|liftgate|tampa (traseira|dianteira|da mala|do porta[ -]?malas?)|mala (do carro|da frente|dianteira|traseira|aberta|fechada))\b""",
+        """\b(abr\w*|fech\w*|fex\w*|destrav\w*|trav\w*|levant\w*|abaix\w*|solt\w*|liber\w*|desc\w*) (a |minha |essa )?(mala|traseira)\b""",
+        """\b(open|close|shut|pop|unlock|lock)( up)? (the |my )?(front )?(boot|hatch)\b""",
+        """\bvolante (quent\w*|aquecid\w*|gelad\w*|fri[oa])\b""",
     )
+
+    /** Automotive Agent g3c_it3639: the car demo's model from 2026-11-17 to 2026-12-01 (kept for a rollback). */
+    val g3c = CarModelConfig(
+        id = "davoice-automotive-agent-0.6b-g3c-it3639",
+        displayName = "DaVoice Automotive Agent 0.6B",
+        filename = "davoice-automotive-qwen3-0.6b-g3c-it3639-q4_0.gguf",
+        url = "$R2/auto16_g3c_it3639-q4_0.gguf",
+        sizeBytes = 381565920L,
+        sha256 = "c39fbd65b259573d67dfb7da1935f1d0087156d7eefd97e131536a436c4d0ba8",
+        chatTemplate = qwen3Template,
+        scope = mapOf("enabled" to true, "localMaxWords" to 10, "strictMaxWords" to 15, "hardMaxWords" to 22),
+        prebuiltStates = mapOf(
+            "en" to PrebuiltState("$R2/prewarm/g3c_it3639_prewarm_en.kvstate", "75a35e15c774b9b63223b4b71e3283f6abffbf3b52e6343f16b04d9f26cd325f", 426699589),
+            "pt-BR" to PrebuiltState("$R2/prewarm/g3c_it3639_prewarm_pt-BR.kvstate", "f794a202844afdcb754678ce092da729dbdc66377c5e39c78d81300c683f11a0", 429681893),
+        ),
+    )
+
+    /** Automotive Agent g12w_it1 (round 23, as the other apps): the g3c settings plus the 24-tool list, the trunk / steering wheel scope
+     *  words it was evaluated with, describe_features and a 768-token reply reserve. Needs the round-23 core. */
+    val g12w = CarModelConfig(
+        id = "davoice-automotive-agent-0.6b-g12w-it1",
+        displayName = "DaVoice Automotive Agent 0.6B (g12w)",
+        filename = "davoice-automotive-qwen3-0.6b-g12w-it1-q4_0.gguf",
+        url = "$R2/auto23_g12w_it1-q4_0.gguf",
+        sizeBytes = 381565920L,
+        sha256 = "c120a24042d1255f7189e3a1b1e6b2beb72de3e675a22182145e8ad553e4dfea",
+        chatTemplate = qwen3Template,
+        carToolsExtra = listOf("set_trunk", "set_steering_wheel_heater"),
+        featuresTool = true,
+        // 768 tokens for the reply (a tool call or a short sentence) instead of 1536, so the 6-turn history fits in 6144
+        replyReserve = 768,
+        scope = mapOf("enabled" to true, "localMaxWords" to 10, "strictMaxWords" to 15, "hardMaxWords" to 22, "domainWords" to carTrunkDomainWords),
+        // made by the React Native example on the phone: valid only while this app sends the core the same prompt
+        prebuiltStates = mapOf(
+            "en" to PrebuiltState("$R2/prewarm/g12w_it1_prewarm_en.kvstate", "db086b7906a7bad2cd91c3fa89033066bac7845aaf23d9e7a03c7c9a37af0969", 457440261),
+            "pt-BR" to PrebuiltState("$R2/prewarm/g12w_it1_prewarm_pt-BR.kvstate", "c538d5a768695e3ec503c0aaefeb0f86e63458dbd041070410b49de486746df8", 460422565),
+        ),
+    )
+
+    val all = listOf(g3c, g12w)
+
+    /** The car demo's model: g12w since 2026-12-01 (was g3c; as the other apps). This app has no model picker and stores no pick, so
+     *  every install switches with the update. Rollback = g3c here. */
+    val default: CarModelConfig = g12w
 }
 
-class ModelStore(baseDir: File) {
+class ModelStore(baseDir: File, private val model: CarModelConfig = CarModels.default) {
     private val dir = File(baseDir, "local_llm/models")
     private val http = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
-    val modelFile get() = File(dir, CarModel.FILENAME)
+    val modelFile get() = File(dir, model.filename)
     fun isDownloaded() = modelFile.exists()
 
-    private val kvPrefix = "${CarModel.FILENAME}.${CarModel.SHA256.take(12)}.ctx${CarModel.CONTEXT_SIZE}."
+    private val kvPrefix = "${model.filename}.${model.sha256.take(12)}.ctx${model.contextSize}."
 
     /** A saved KV state for the prompt's system part ([promptKey], see [stablePromptKey]). */
     fun kvStatePath(promptKey: String) = File(dir, "$kvPrefix$promptKey.kvstate").path
@@ -75,13 +136,13 @@ class ModelStore(baseDir: File) {
     /** Downloads the model (sha256 checked; a temporary file renamed when complete). */
     suspend fun download(onProgress: (Double) -> Unit) = withContext(Dispatchers.IO) {
         if (modelFile.exists()) return@withContext
-        fetch(CarModel.URL, modelFile, CarModel.SHA256, CarModel.SIZE_BYTES, onProgress)
+        fetch(model.url, modelFile, model.sha256, model.sizeBytes, onProgress)
     }
 
     /** The pre-warmed state of [language], downloaded if there is one and the phone has not saved its own; null when none. A failure
      *  only logs: the phone then warms up itself. */
     suspend fun downloadPrebuiltState(language: String, onProgress: (Double) -> Unit): String? = withContext(Dispatchers.IO) {
-        val entry = CarModel.prebuiltStates[language] ?: return@withContext null
+        val entry = model.prebuiltStates[language] ?: return@withContext null
         val dest = prebuiltStatePath(language)
         if (dest.exists()) return@withContext dest.path
         // the phone already saved its own state for this language (states are named "<language>-<prompt hash>")

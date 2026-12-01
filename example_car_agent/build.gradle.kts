@@ -66,8 +66,8 @@ android {
 }
 
 dependencies {
-    "fullImplementation"("com.davoice:keyworddetection:1.0.16")
-    "liteImplementation"("com.davoice:keyworddetection-lowfp:1.0.6")
+    "fullImplementation"("com.davoice:keyworddetection:1.0.17")
+    "liteImplementation"("com.davoice:keyworddetection-lowfp:1.0.7")
     implementation("com.davoice:tts:1.0.0")
     implementation("com.davoice:llm:1.0.0")
 

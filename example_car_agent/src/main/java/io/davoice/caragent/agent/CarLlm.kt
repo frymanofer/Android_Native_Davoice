@@ -26,8 +26,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -87,7 +85,7 @@ class CarLlm(private val context: Context, private val licenseKey: String) {
         agent = created
         agentLanguage = lang
         configuredFor = null
-        setUpRouterEmbeddings(created)
+        // No router embedding model (25 MB): the fine-tuned car model runs without the router (intentRouter false), 2026-12-08.
         created
     }
 
@@ -118,28 +116,6 @@ class CarLlm(private val context: Context, private val licenseKey: String) {
             }
             else -> throw IllegalStateException("The app does not answer \"${str(request["type"])}\" requests.")
         }
-    }
-
-    /** The router's sentence-embedding model (25 MB), downloaded once in the background; until then the router compares words. */
-    private fun setUpRouterEmbeddings(a: AgentClient) {
-        Thread({
-            try {
-                val file = File(context.filesDir, "models/all-MiniLM-L6-v2-Q8_0.gguf")
-                if (!file.exists()) {
-                    file.parentFile?.mkdirs()
-                    val tmp = File(file.path + ".download")
-                    OkHttpClient().newCall(Request.Builder().url(EMBEDDING_MODEL_URL).build()).execute().use { r ->
-                        if (!r.isSuccessful) throw IllegalStateException("HTTP ${r.code}")
-                        r.body!!.byteStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
-                    }
-                    tmp.renameTo(file)
-                }
-                kotlinx.coroutines.runBlocking { a.configure(mapOf("router" to mapOf("embeddingModel" to file.path))) }
-                Log.i("DavoiceAgent", "router embedding model set")
-            } catch (t: Throwable) {
-                Log.i("DavoiceAgent", "router embedding model not available (word overlap is used): $t")
-            }
-        }, "RouterEmbeddings").start()
     }
 
     /** The core's call guards ('correct' fixes / blocks; the split-tool opposite check can only block: 'enforce'). */
@@ -331,7 +307,4 @@ class CarLlm(private val context: Context, private val licenseKey: String) {
         agent?.cancel()
     }
 
-    companion object {
-        private const val EMBEDDING_MODEL_URL = "https://pub-27f94b1602c647ab95a601086cf52820.r2.dev/agent-llm/router/all-MiniLM-L6-v2-Q8_0.gguf"
-    }
 }

@@ -6,6 +6,7 @@ import io.davoice.caragent.car.BasicLanguage
 import io.davoice.caragent.car.Car
 import io.davoice.caragent.car.CarTools
 import io.davoice.caragent.car.SpeechComposer
+import io.davoice.caragent.car.StateAnswers
 import io.davoice.caragent.flow.AppLanguage
 import io.davoice.caragent.util.asObj
 import org.junit.Assert.assertEquals
@@ -242,5 +243,38 @@ class CarToolsTest {
         SpeechComposer.beginCarTurn()
         assertEquals(true, result("set_window", mapOf("window" to "driver", "position" to "open"))["ok"])
         assertEquals("open", Car.state.windows["front_left"])
+    }
+    @Test fun `a seat heats or cools, not both (2026-12-09 phone)`() {
+        say("set_seat_climate", mapOf("seat" to "driver", "feature" to "ventilation", "level" to "high"))
+        say("set_seat_climate", mapOf("seat" to "driver", "feature" to "heater", "level" to "low"))
+        assertEquals("low", Car.state.seatHeater["driver"])
+        assertEquals("off", Car.state.seatVentilation["driver"])
+        say("set_seat_climate", mapOf("seat" to "driver", "feature" to "ventilation", "level" to "medium"))
+        assertEquals("off", Car.state.seatHeater["driver"])
+        assertEquals("medium", Car.state.seatVentilation["driver"])
+        say("set_seat_climate", mapOf("seat" to "passenger", "feature" to "heater", "level" to "high"))
+        say("set_seat_climate", mapOf("seat" to "driver", "feature" to "heater", "level" to "off"))
+        assertEquals("medium", Car.state.seatVentilation["driver"])
+        assertEquals("high", Car.state.seatHeater["passenger"])
+    }
+
+    @Test fun `volume up or down follows the driver's words (2026-12-09 phone)`() {
+        CarTools.noteUserText("The volume is too high...")
+        assertEquals("I turned the volume down to 9.", say("set_volume", mapOf("action" to "up")))
+        CarTools.noteUserText("I can't hear it")
+        assertEquals("I turned the volume up to 12.", say("set_volume", mapOf("action" to "down")))
+        CarTools.noteUserText("Change the volume")
+        assertEquals("I turned the volume up to 15.", say("set_volume", mapOf("action" to "up")))
+        CarTools.noteUserText("O volume está muito alto")
+        assertEquals("I turned the volume down to 10.", say("set_volume", mapOf("action" to "up", "change" to 5)))
+        CarTools.noteUserText("")
+    }
+
+    @Test fun `a command ending in a question mark is still a request (2026-12-09 S20)`() {
+        for (u in listOf("Lock the car", "Close the windows", "Open the sunroof", "Can you lock the car?", "Open the driver window?", "Lock the car?",
+            "Turn on the heated seats?", "Tranca o carro", "Fecha os vidros", "Abre o teto solar")) {
+            val lang = if (Regex("^[A-Z][a-z]+ (o|os|a|as) ").containsMatchIn(u)) "pt-BR" else "en"
+            assertEquals(u, null, StateAnswers.answer(u, lang, Car.state))
+        }
     }
 }

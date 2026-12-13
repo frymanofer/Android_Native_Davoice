@@ -413,6 +413,10 @@ object CarTools {
                 else l("The $enF in ${enSeat[st]} is already on $level.", "$ptF0 do banco do ${ptSeat[st]} já está no ${ptLevel[level] ?: level}."))
             } else {
                 map[st] = level
+                // A seat heats or cools, not both: turning one on turns the other off (2026-12-09 phone: ventilation high stayed on under
+                // the heater, and the 3D seat showed blue).
+                val other = if (feature == "ventilation") s.seatHeater else s.seatVentilation
+                if (level != "off" && other[st] != null && other[st] != "off") other[st] = "off"
                 Car.changed()
                 val ptF = if (feature == "ventilation") "a ventilação" else "o aquecimento"
                 done(l("${words(st)} seat $enF $level", "${if (feature == "ventilation") "ventilação" else "aquecimento"} do banco do ${ptSeat[st]} ${ptLevel[level] ?: level}"), emptyMap(),
@@ -486,6 +490,12 @@ object CarTools {
         },
         "set_volume" to { a ->
             var action = str(a["action"])
+            // The driver's words win over a reversed up / down (2026-12-09 phone: "The volume is too high..." -> {action: "up"}, 15 -> 18).
+            val said = VolumeWords.volumeDirection(lastUserText)
+            if ((action == "up" || action == "down") && said != null && said != action) {
+                Log.i("Car", "[Car] set_volume: \"$action\" contradicts the driver's words (\"$lastUserText\"): $said")
+                action = said
+            }
             val level = a["level"]
             var volume = s.volume
             // A step of the user's own size ("by 5", "2 notches"): change = the step (the agent core writes it from the user's words);

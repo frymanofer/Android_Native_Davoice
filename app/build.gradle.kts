@@ -86,7 +86,7 @@ dependencies {
     // keyworddetection also provides ONNX Runtime, which the tts AAR uses at
     // runtime -- include it even if you only need TTS.
     // Wake word: ACL build for "full", no-ACL low-footprint build for "lite".
-    "fullImplementation"("com.davoice:keyworddetection:1.0.17")
+    "fullImplementation"("com.davoice:keyworddetection:1.0.21")
     "liteImplementation"("com.davoice:keyworddetection-lowfp:1.0.7")
     implementation("com.davoice:tts:1.0.0")
     implementation("com.davoice:llm:1.0.0")

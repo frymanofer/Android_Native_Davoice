@@ -9,6 +9,8 @@ import io.davoice.caragent.car.groundMediaQuery
 import io.davoice.caragent.util.asList
 import io.davoice.caragent.util.asObj
 import io.davoice.caragent.util.str
+import io.davoice.caragent.conversation.CarryOver
+import io.davoice.caragent.car.VolumeWords
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -19,7 +21,8 @@ class SharedFixturesTest {
 
     @Test fun `the fixtures are the React Native app's`() {
         for (name in listOf("follow_up.json", "state_answers.json", "car_dialogs.json", "media_query.json", "spoken_say.json", "basic_hints.json",
-            "conversation_flow.json", "conversation_barge_in.json", "conversation_wake_phrase.json", "model_questions.json")) {
+            "conversation_flow.json", "conversation_barge_in.json", "conversation_wake_phrase.json", "model_questions.json", "carry_over.json",
+            "volume_direction.json")) {
             val rn = TestSupport.rnFixture(name) ?: continue
             assertEquals(name, rn, TestSupport.fixtureText(name))
         }
@@ -38,6 +41,24 @@ class SharedFixturesTest {
             if (!ok) diffs += "$lang \"${c["user"]}\": got ${got.text ?: got.reply}, want ${want["text"] ?: want["reply"]}"
         }
         assertEquals(emptyList<String>(), diffs)
+    }
+
+    // The already-sent sentence at the front of the recognizer's next results (conversation/CarryOver.kt; RN carryOver.test.ts).
+    @Test fun `carry-over cut (carry_over json)`() {
+        for (c in TestSupport.fixture("carry_over.json").asList().map { it.asObj() }) {
+            assertEquals("\"${c["text"]}\" after \"${c["sent"]}\"", c["expect"] as String?, CarryOver.cutCarriedOver(str(c["text"]), str(c["sent"])))
+        }
+        CarryOver.noteSentSpeech("Open the driver window")
+        assertEquals("", CarryOver.withoutCarriedOver("Open the driver window"))
+        assertEquals("Close the sunroof", CarryOver.withoutCarriedOver("Close the sunroof"))
+        assertEquals("Open the driver window", CarryOver.withoutCarriedOver("Open the driver window")) // a new session: all new
+    }
+
+    // Which way the driver wants the volume (car/VolumeWords.kt; RN volumeWords.test.ts).
+    @Test fun `volume direction (volume_direction json)`() {
+        for (c in TestSupport.fixture("volume_direction.json").asList().map { it.asObj() }) {
+            assertEquals("\"${c["user"]}\"", c["expect"] as String?, VolumeWords.volumeDirection(str(c["user"])))
+        }
     }
 
     @Test fun `questions about the car (state_answers json)`() {

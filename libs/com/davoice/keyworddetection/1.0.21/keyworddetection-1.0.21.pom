@@ -5,6 +5,6 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.davoice</groupId>
   <artifactId>keyworddetection</artifactId>
-  <version>1.0.17</version>
+  <version>1.0.21</version>
   <packaging>aar</packaging>
 </project>

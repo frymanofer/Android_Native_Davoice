@@ -324,27 +324,73 @@ fun conversationHint(phase: ConversationPhase, wakePhrase: String, wakeWord: Boo
 fun conversationTapEnabled(phase: ConversationPhase) = phase == ConversationPhase.ASLEEP || phase == ConversationPhase.BUSY
 
 /** How speech recognition also writes each wake-phrase word, as word sequences (on the phone: "Hey couch", "A coach", "Hey the
- *  voice", "Hey da voice", "Hello voice"). */
+ *  voice", "Hey da voice", "Hello voice"). A form word starting with "~" is a pattern for one word; the form word "." is a pause
+ *  (see formAt). As the React Native car agent's src/conversation/wakePhrase.ts (same forms, same fixture). */
 private val soundsLike: Map<String, List<List<String>>> = mapOf(
-    "hey" to listOf(listOf("hey"), listOf("hi"), listOf("hay"), listOf("hei"), listOf("a"), listOf("okay"), listOf("ok")),
+    // Android STT on the pre-fetched "Hey" (2026-12-08 S20: "Hate the voice. Can you open the doors?", "Hide the voice", "Take the voice").
+    // These count only in front of the next word of the phrase ("Hate the voice ..."), never alone ("Hide the car" stays).
+    // 2026-12-10 S20 ("They divorce purple banana ..."): "they" too, only in front of a DaVoice form.
+    "hey" to listOf(listOf("hey"), listOf("hi"), listOf("hay"), listOf("hei"), listOf("a"), listOf("okay"), listOf("ok"), listOf("hate"),
+        listOf("hide"), listOf("high"), listOf("heat"), listOf("hit"), listOf("he"), listOf("take"), listOf("they"),
+        // Portuguese STT (pt-BR) on "Hey": "Ei", "Oi", "Rei", "Eu", "E", "É" (only "ei" / "oi" also count alone).
+        listOf("ei"), listOf("oi"), listOf("rei"), listOf("eu"), listOf("e"), listOf("é")),
     "hello" to listOf(listOf("hello"), listOf("hallo"), listOf("hullo"), listOf("hola"), listOf("allo"), listOf("hey"), listOf("hi")),
     "coach" to listOf(listOf("coach"), listOf("couch"), listOf("koch"), listOf("coachs"), listOf("coaches")),
     "davoice" to listOf(
         listOf("davoice"), listOf("da", "voice"), listOf("the", "voice"), listOf("de", "voice"), listOf("devoice"), listOf("divoice"),
         listOf("dvoice"), listOf("d", "voice"), listOf("davoices"), listOf("the", "voices"), listOf("voice"), listOf("voices"),
         listOf("davos"), listOf("davis"),
+        // Android STT on the pre-fetched wake word (2026-12-08 S20: "Boys, can you open all the doors please?"). Not "you": a request
+        // can start with it.
+        listOf("boys"), listOf("boy"),
+        // 2026-12-09 S20 (Flutter, 1 s pre-fetch): "Hey Dawn, Voice open ...", "Hey Dar, Voice open ...", "Hey, dog boys set the fan.",
+        // "Hey, John boys close the trunk?": any short word starting with "d" or "j" before "voice" (or "boys"), not do / did / does /
+        // don't / just.
+        listOf("~^(d(?!o$|id$|oes$|ont$)|j(?!ust$))[a-z]{0,3}$", "~^(voice|voices|boys|boy|voz|vois|vóis)$"),
+        // 2026-12-10 S20 (car agent, wake phrase heard alone, then the request): "Hey device, heat the driver's seat", "They divorce
+        // ...", "Age of voice. Set the volume ...", "Change your voice. Heat the driver's seat ...". "Change your voice" only first in
+        // the transcript and with a pause after it (the "." form word): "Change your voice to Kate" and "Hey DaVoice, change your
+        // voice." stay requests.
+        listOf("device"), listOf("divorce"), listOf("age", "of", "voice"), listOf("change", "your", "voice", "."),
+        // 2026-12-13 S20: "Have a voice" (pause after it, first only, like "Change your voice").
+        listOf("have", "a", "voice", "."),
+        // Portuguese STT (pt-BR) on "DaVoice" (2026-12-13, expected spellings, not yet seen on a phone): "Ei da voz", "Rei da voz",
+        // "Hey, dá voz", "Ei devóis", "Hey Davi". Not "voz" alone: "Voz mais alta" can be a request.
+        listOf("da", "voz"), listOf("de", "voz"), listOf("dá", "voz"), listOf("di", "voz"), listOf("davoz"), listOf("devoz"),
+        listOf("da", "vóis"), listOf("de", "vóis"), listOf("dá", "vóis"), listOf("davóis"), listOf("devóis"), listOf("davois"),
+        listOf("devois"), listOf("davi"),
     ),
 )
 
 /** A first word that counts alone ("Hey, open the window"); "a" or "ok" only count in front of the next word of the phrase. */
-private val aloneWords = mapOf("hey" to listOf("hey", "hi", "hay", "hei"), "hello" to listOf("hello", "hallo", "hullo"))
+private val aloneWords = mapOf("hey" to listOf("hey", "hi", "hay", "hei", "ei", "oi"), "hello" to listOf("hello", "hallo", "hullo"))
 
 private val wakeNonWord = Regex("[^\\p{L}\\p{N}]+")
 private val wordRegex = Regex("[\\p{L}\\p{N}']+")
 private val leadingSeparators = Regex("^[\\s,.!?;:'\"“”‘’-]+")
+private val pauseAfter = Regex("^\\s*([,.!?;:]|$)")
+private val formPatterns = HashMap<String, Regex>()
 private fun norm(w: String) = w.lowercase().replace(wakeNonWord, "")
 private fun forms(phraseWord: String) = soundsLike[phraseWord] ?: listOf(listOf(phraseWord))
 private fun aloneWord(word: String, phraseWord: String) = (aloneWords[phraseWord] ?: listOf(phraseWord)).contains(norm(word))
+/** A transcript word against a form word: the same word, or "~pattern" (a regular expression for the whole word). */
+private fun fits(word: String?, formWord: String): Boolean = word != null &&
+    (if (formWord.startsWith("~")) formPatterns.getOrPut(formWord) { Regex(formWord.substring(1)) }.containsMatchIn(word) else word == formWord)
+
+/** How many words a form takes at words[at..], or -1. The form word "." takes none: a pause (, . ! ? ; :) must follow the word before. */
+private fun formAt(words: List<String>, pauses: List<Boolean>, at: Int, form: List<String>, first: Boolean): Int {
+    if (!first && "." in form) return -1
+    var n = 0
+    for (f in form) {
+        if (f == ".") {
+            if (n == 0 || !pauses[at + n - 1]) return -1
+        } else {
+            if (!fits(words.getOrNull(at + n), f)) return -1
+            n += 1
+        }
+    }
+    return n
+}
 
 /**
  * The transcript without the wake phrase that leads it, so the model never gets it: "Hey DaVoice, open the window" -> "open the
@@ -359,10 +405,12 @@ fun dropWakePhrase(text: String, wakePhrase: String): String {
     if (words.isEmpty()) return ""
     if (phrase.isEmpty()) return text.trim()
     val normalized = words.map { norm(it.value) }
+    // a pause after each word: "," "." "!" "?" ";" ":" (or the end of the text)
+    val pauses = words.map { pauseAfter.containsMatchIn(text.substring(it.range.last + 1)) }
     var at = 0 // words consumed
     var round = 0
     while (round < 3 && at < words.size) {
-        val taken = leadingPhrase(normalized.subList(at, normalized.size), phrase)
+        val taken = leadingPhrase(normalized.subList(at, normalized.size), pauses.subList(at, pauses.size), phrase, at == 0)
         if (taken == 0) break
         at += taken
         round++
@@ -373,20 +421,20 @@ fun dropWakePhrase(text: String, wakePhrase: String): String {
 }
 
 /** How many words phrase[from..] takes at the start of words (each phrase word in one of its forms), or -1. Longest first. */
-private fun matchFrom(words: List<String>, phrase: List<String>, from: Int, at: Int = 0): Int {
+private fun matchFrom(words: List<String>, pauses: List<Boolean>, phrase: List<String>, first: Boolean, from: Int, at: Int = 0): Int {
     if (from == phrase.size) return at
     var best = -1
     for (form in forms(phrase[from])) {
-        val fits = at + form.size <= words.size && form.indices.all { words[at + it] == form[it] }
-        if (fits) best = maxOf(best, matchFrom(words, phrase, from + 1, at + form.size))
+        val n = formAt(words, pauses, at, form, first && at == 0)
+        if (n > 0) best = maxOf(best, matchFrom(words, pauses, phrase, first, from + 1, at + n))
     }
     return best
 }
 
 /** How many leading words are the wake phrase: all of it, its end ("davoice", "the voice"), or its first word alone ("hey"). */
-private fun leadingPhrase(words: List<String>, phrase: List<String>): Int {
+private fun leadingPhrase(words: List<String>, pauses: List<Boolean>, phrase: List<String>, first: Boolean): Int {
     for (start in phrase.indices) {
-        val taken = matchFrom(words, phrase, start)
+        val taken = matchFrom(words, pauses, phrase, first, start)
         if (taken > 0) return taken
     }
     if (phrase.size > 1 && aloneWord(words[0], phrase[0])) return 1

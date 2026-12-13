@@ -90,6 +90,21 @@ class ConversationTest {
         }
     }
 
+    // 2026-12-13: the bias list steers the recognizer toward a few misheard wake phrases ("Hey the voice", "Ei da voz") that are
+    // stripped here, so its mistakes stay in a set we handle. Every wake line at the top of each list must be stripped (as RN).
+    @Test fun `STT bias list wake phrases are stripped`() {
+        val wakeLine = Regex("(voice|voz|vóis)", RegexOption.IGNORE_CASE)
+        for ((file, request) in listOf("words_flattened.txt" to "open the window", "words_flattened.pt-BR.txt" to "abre a janela")) {
+            val wake = TestSupport.asset(file).lines().takeWhile { wakeLine.containsMatchIn(it) }
+            assertEquals(file, true, wake.size >= 4)
+            for (line in wake) {
+                val phrase = if (line.lowercase().startsWith("hello")) "Hello DaVoice" else "Hey DaVoice"
+                assertEquals(line, "", dropWakePhrase(line, phrase))
+                assertEquals(line, request, dropWakePhrase("$line $request", phrase))
+            }
+        }
+    }
+
     @Test fun `microphone line`() {
         assertEquals("Say “Hey Coach” before each request", conversationHint(ConversationPhase.ASLEEP, "Hey Coach", true))
         assertEquals("Say “Hey Coach” or tap to talk", conversationHint(ConversationPhase.ASLEEP, "Hey Coach", false))

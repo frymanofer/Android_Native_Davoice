@@ -17,6 +17,7 @@ import io.davoice.caragent.car.CarTools
 import io.davoice.caragent.car.FollowUp
 import io.davoice.caragent.car.SpeechComposer
 import io.davoice.caragent.conversation.Cancellable
+import io.davoice.caragent.conversation.CarryOver
 import io.davoice.caragent.conversation.ConversationCommands
 import io.davoice.caragent.conversation.ConversationController
 import io.davoice.caragent.conversation.ConversationPhase
@@ -394,7 +395,8 @@ class CarAgentApp(private val context: Context, private val scope: CoroutineScop
 
     private fun onSpeech(text: String, speakerIds: List<String>, speakerId: String?) {
         CurrentSpeaker.noteResult(speakerIds, speakerId)
-        val current = text.trim()
+        // without the already-sent request the recognizer may still carry at its front (conversation/CarryOver.kt)
+        val current = CarryOver.withoutCarriedOver(text).trim()
         if (stage != Stage.CAR || current.isEmpty()) return
         // asleep (waiting for the wake word or a tap): nothing heard counts, even if the recognizer was still open
         if (conversation.phase == ConversationPhase.ASLEEP) return
@@ -415,7 +417,10 @@ class CarAgentApp(private val context: Context, private val scope: CoroutineScop
         silenceJob = scope.launch {
             delay(wait.toLong())
             val t = lastTranscript.trim()
-            if (t.isNotEmpty() && !inFlight) answer(t)
+            if (t.isNotEmpty() && !inFlight) {
+                CarryOver.noteSentSpeech(t)
+                answer(t)
+            }
         }
     }
 
@@ -536,7 +541,7 @@ class CarAgentApp(private val context: Context, private val scope: CoroutineScop
             if (agentText != userText) Log.i(tag, "[CAR] \"$userText\" -> agent: \"$agentText\"")
             CarTools.noteUserText(agentText)
             SpeechComposer.beginCarTurn()
-            // a request that takes a moment gets a short "Checking this, a moment please." so the driver is not left in silence
+            // a request that takes a moment gets a short filler ("Checking this.", "Give me a second.") so the driver is not left in silence
             val ack = scope.launch {
                 delay(CAR_ACK_AFTER_MS)
                 if (!current() || spoke || held.isNotBlank()) return@launch

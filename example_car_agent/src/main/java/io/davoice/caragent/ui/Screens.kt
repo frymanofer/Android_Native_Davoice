@@ -120,8 +120,6 @@ private fun WakeWordScreen(app: CarAgentApp) {
         Text("${app.voice} · ${appLanguageInfos.first { it.id == app.language }.label.substringBefore(" (")}${if (app.driverOnly) " · your voice only" else ""}",
             style = inter(13, FontWeight.Medium, C.tag))
         ModelStatus(app)
-        Spacer(Modifier.height(8.dp))
-        if (app.listeningForWakeWord) Row(Modifier.fillMaxWidth()) { SecondaryButton("Start without the wake word") { app.startWithoutWakeWord() } }
     }
 }
 

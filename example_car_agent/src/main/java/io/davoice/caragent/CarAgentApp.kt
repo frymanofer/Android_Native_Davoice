@@ -312,12 +312,6 @@ class CarAgentApp(private val context: Context, private val scope: CoroutineScop
         }
     }
 
-    /** The wake word screen is listening for the wake word (its "Start without the wake word" button shows only then). */
-    val listeningForWakeWord: Boolean get() = stage == Stage.WAKE && message.startsWith("Say “")
-
-    /** The wake word screen's "Start without the wake word": the same path as a heard wake word, for whoever can't say it. */
-    fun startWithoutWakeWord() = scope.launch(Dispatchers.Main) { onWakeWord() }
-
     /** The first wake word (or the screen's button): the car screen, listening. */
     fun enterCar() = scope.launch {
         if (stage == Stage.CAR) return@launch

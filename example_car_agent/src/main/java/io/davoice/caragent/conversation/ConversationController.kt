@@ -354,6 +354,8 @@ private val soundsLike: Map<String, List<List<String>>> = mapOf(
         listOf("device"), listOf("divorce"), listOf("age", "of", "voice"), listOf("change", "your", "voice", "."),
         // 2026-12-13 S20: "Have a voice" (pause after it, first only, like "Change your voice").
         listOf("have", "a", "voice", "."),
+        // 2026-12-15 S20: "Eight of voice. Can you open the sunroof?" ("Age of voice" with another first word; also written "8").
+        listOf("eight", "of", "voice"), listOf("8", "of", "voice"),
         // Portuguese STT (pt-BR) on "DaVoice" (2026-12-13, expected spellings, not yet seen on a phone): "Ei da voz", "Rei da voz",
         // "Hey, dá voz", "Ei devóis", "Hey Davi". Not "voz" alone: "Voz mais alta" can be a request.
         listOf("da", "voz"), listOf("de", "voz"), listOf("dá", "voz"), listOf("di", "voz"), listOf("davoz"), listOf("devoz"),
